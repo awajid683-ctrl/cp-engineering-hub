@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="CIPS pipeline cathodic protection survey data screening and visualisation tool.">
+<title>CIPS Health Monitor | CP Engineering Hub</title>
+<style>
+:root{--navy:#12304a;--blue:#176b9a;--pale:#eef5f8;--ink:#203040;--muted:#637586;--line:#d9e3e9;--green:#16734a;--red:#b42318;--amber:#8a5200}
+*{box-sizing:border-box}body{margin:0;background:#f5f8fa;color:var(--ink);font:15px/1.55 Arial,sans-serif}
+header{background:var(--navy);color:#fff;padding:22px max(18px,calc((100% - 1120px)/2))}header strong{font-size:20px}header p{margin:4px 0;color:#d7e6ef}
+main{max-width:1120px;margin:26px auto;padding:0 16px}h1,h2,h3{color:var(--navy)}h1{font-size:29px;margin:5px 0}.intro,.muted,.hint{color:var(--muted)}.intro{max-width:900px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:19px;margin:16px 0;box-shadow:0 6px 20px #17354a08}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+label{display:block;font-weight:700;margin:0 0 6px}input,select{width:100%;padding:10px;border:1px solid #bdcbd4;border-radius:8px;background:#fff;font:inherit;color:var(--ink)}
+button{border:0;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}.primary{background:var(--blue);color:#fff}.secondary{background:var(--pale);color:var(--navy)}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.hint{font-size:12px;margin-top:4px}.hidden{display:none!important}.notice{padding:12px;border-radius:8px;background:#fff8e8;border-left:4px solid var(--amber);margin:12px 0}.error{color:var(--red);font-weight:700;margin-top:10px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric{padding:13px;border:1px solid var(--line);border-radius:9px;background:#fbfdfe}.metric small{display:block;color:var(--muted)}.metric b{font-size:24px;color:var(--navy)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{background:var(--pale);color:var(--navy)}.tablewrap{overflow:auto;max-height:420px}
+.chart{width:100%;height:280px;display:block;background:#fff;border:1px solid var(--line);border-radius:9px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#176b9a}
+.status{font-weight:700}.bad{color:var(--red)}.good{color:var(--green)}.warn{color:var(--amber)}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:24px}
+@media(max-width:760px){.grid,.two{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr}h1{font-size:24px}}
+@media(max-width:480px){.grid,.two{grid-template-columns:1fr}.panel{padding:14px}.metrics{grid-template-columns:1fr 1fr}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.20.3/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header><strong>CP ENGINEERING HUB</strong><p>Pipeline integrity • Cathodic protection • Practical engineering tools</p></header>
+<main>
+<div class="muted">Engineering Tools / Pipeline CP Monitoring</div>
+<h1>CIPS Health Monitor – MVP</h1>
+<p class="intro">Import a CIPS Excel or CSV survey file, map its columns, visualise pipe-to-soil potential profiles and screen locations for engineering review. Your file is processed locally in this browser; the data is not uploaded to CP Engineering Hub.</p>
+<div class="notice"><b>Engineering-use notice:</b> This is a preliminary data-screening aid, not an automated corrosion diagnosis or a CP compliance certificate. Confirm survey method, reference electrode, synchronised interruption, measurement quality, project criteria and applicable standards before interpreting results or changing a CP system.</div>
+
+<section class="panel">
+<h2>1. Import survey data</h2>
+<div class="grid two">
+<div><label for="file">CIPS data file (.xlsx, .xls or .csv)</label><input id="file" type="file" accept=".xlsx,.xls,.csv"><div class="hint">Excel workbook parsing uses SheetJS from a public CDN. CSV import works without the Excel library.</div></div>
+<div><label for="sheet">Worksheet</label><select id="sheet" disabled><option value="">Upload a workbook first</option></select><div class="hint">Choose the worksheet containing your survey readings.</div></div>
+</div>
+<div id="fileError" class="error" role="alert"></div>
+</section>
+
+<section id="mapping" class="panel hidden">
+<h2>2. Map your columns</h2>
+<p class="muted">Select the matching column for each field. Chainage and instant-off potential are required. ON and depolarized/native potential are optional.</p>
+<div class="grid">
+<div><label for="chainCol">Chainage / distance *</label><select id="chainCol"></select></div>
+<div><label for="onCol">ON potential</label><select id="onCol"></select></div>
+<div><label for="offCol">Instant-OFF potential *</label><select id="offCol"></select></div>
+<div><label for="depCol">Depolarized / native potential</label><select id="depCol"></select></div>
+<div><label for="gpsCol">GPS / location (optional)</label><select id="gpsCol"></select></div>
+<div><label for="unit">Potential unit in file</label><select id="unit"><option value="mV">millivolts (mV)</option><option value="V">volts (V)</option></select></div>
+</div>
+<div class="actions"><button class="primary" id="analyse">Analyse survey</button></div>
+<div id="mapError" class="error" role="alert"></div>
+</section>
+
+<section id="criteria" class="panel hidden">
+<h2>3. Project screening settings</h2>
+<p class="muted">Use the criterion specified by the project engineer. Do not transfer a threshold between reference electrodes without an approved conversion.</p>
+<div class="grid">
+<div><label for="ref">Reference electrode</label><select id="ref"><option value="CSE">Cu/CuSO₄ (CSE)</option><option value="AgAgCl">Ag/AgCl</option><option value="Zn">Zinc</option><option value="Other">Other / project-defined</option></select></div>
+<div><label for="threshold">Instant-OFF criterion (mV)</label><input id="threshold" type="number" step="any" value="-850"><div class="hint">Example only: −850 mV CSE where this is the applicable project criterion.</div></div>
+<div><label for="stepLimit">Potential change flag (mV)</label><input id="stepLimit" type="number" min="1" step="any" value="100"><div class="hint">Flags adjacent-point changes for review; not a defect threshold.</div></div>
+<div><label for="polCriterion">100 mV polarization screening</label><select id="polCriterion"><option value="off">Do not screen</option><option value="on">Screen if depolarized/native data mapped</option></select><div class="hint">Requires comparable instant-OFF and depolarized/native readings.</div></div>
+</div>
+<div class="actions"><button class="primary" id="rerun">Apply settings &amp; refresh</button><button class="secondary" id="reset">Clear data</button></div>
+</section>
+
+<section id="results" class="hidden">
+<div class="panel"><h2>4. Survey screening summary</h2>
+<div class="metrics">
+<div class="metric"><small>Valid readings</small><b id="count">0</b></div>
+<div class="metric"><small>Points less negative than criterion</small><b id="below">—</b></div>
+<div class="metric"><small>Potential-change flags</small><b id="changes">0</b></div>
+<div class="metric"><small>100 mV screen</small><b id="pol">Not assessed</b></div>
+</div>
+<p id="summaryNote" class="muted"></p>
+</div>
+<div class="panel"><h2>Instant-OFF potential profile</h2><div class="legend"><span><i class="dot"></i>Instant-OFF</span><span>— Project criterion</span></div><svg id="chart" class="chart" viewBox="0 0 1000 280" role="img" aria-label="Instant-off potential plotted against chainage"></svg><p class="hint">The graph is a visual aid. The criterion line is shown only as the project screening setting entered above.</p></div>
+<div class="panel"><h2>Locations flagged for engineering review</h2><div class="tablewrap"><table><thead><tr><th>Chainage</th><th>Instant-OFF (mV)</th><th>ON (mV)</th><th>ON/OFF difference (mV)</th><th>Depol. shift (mV)</th><th>Screening flag</th></tr></thead><tbody id="flags"></tbody></table></div><p id="noFlags" class="muted hidden">No locations were flagged by the selected screening rules. This does not prove the pipeline is adequately protected.</p></div>
+<div class="panel"><h2>All valid survey points</h2><div class="tablewrap"><table><thead><tr><th>Chainage</th><th>Instant-OFF (mV)</th><th>ON (mV)</th><th>ON/OFF difference (mV)</th><th>Depol. shift (mV)</th><th>Location</th></tr></thead><tbody id="allRows"></tbody></table></div>
+<div class="actions"><button class="primary" id="download">Export screened data (CSV)</button><button class="secondary" id="print">Print summary</button></div></div>
+</section>
+<section class="panel"><h2>How to use the result responsibly</h2>
+<ol><li>Confirm the reference electrode type, calibration/condition and potential sign convention.</li><li>Confirm all relevant CP sources were synchronously interrupted for instant-OFF measurements, where required by the survey method.</li><li>Check data gaps, duplicated chainages, survey direction, GPS alignment and unusual readings against field notes.</li><li>Investigate flagged sections using appropriate complementary surveys and field measurements. CIPS alone does not uniquely identify coating defects.</li><li>Have a competent CP engineer review findings against the project specification and applicable current standards.</li></ol>
+<p class="hint">CIPS can help assess CP effectiveness and identify locations for further investigation. ON potentials may include electrolyte IR drop; instant-OFF measurements are meaningful only when interruption and measurement conditions are suitable. Refer to ISO 15589-1 and AMPP SP0169 / SP0207 as applicable.</p>
+</section>
+</main>
+<footer>© CP Engineering Hub · CIPS Health Monitor MVP · Local browser processing</footer>
+<script>
+(()=> {
+const $=id=>document.getElementById(id);let workbook=null,headers=[],rawRows=[],analysed=[];
+const norm=s=>String(s??'').trim().toLowerCase().replace(/[ _-]+/g,'');
+function err(id,msg){$(id).textContent=msg}
+function number(v){if(v===null||v===undefined||String(v).trim()==='')return null;const n=Number(String(v).replace(/,/g,''));return Number.isFinite(n)?n:null}
+function fillSelect(id,optional){const el=$(id);el.innerHTML='';if(optional){const o=document.createElement('option');o.value='';o.textContent='— Not provided —';el.appendChild(o)}headers.forEach((h,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=String(h||('Column '+(i+1)));el.appendChild(o)})}
+function guess(keys){return headers.findIndex(h=>keys.some(k=>norm(h).includes(k)))}
+function loadRows(rows){if(!rows||rows.length<2){err('fileError','The selected worksheet does not contain a header row and data rows.');return}headers=rows[0].map((v,i)=>String(v??('Column '+(i+1))));rawRows=rows.slice(1).filter(r=>r.some(v=>String(v??'').trim()!==''));['chainCol','onCol','offCol','depCol','gpsCol'].forEach(id=>fillSelect(id,id!=='chainCol'&&id!=='offCol'));
+const guesses={chainCol:guess(['chainage','distance','station','kp','km']),onCol:guess(['onpotential','onmv','potentialon']),offCol:guess(['instantoff','offpotential','offmv','instant']),depCol:guess(['depolar','native','freecorrosion']),gpsCol:guess(['gps','location','latitude'])};
+Object.entries(guesses).forEach(([id,i])=>{if(i>=0)$(id).value=String(i)});
+$('mapping').classList.remove('hidden');$('criteria').classList.remove('hidden');$('results').classList.add('hidden');err('fileError','Loaded '+rawRows.length+' data rows. Map the columns and analyse.')}
+function parseCsv(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());return lines.map(line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur=''}else cur+=c}out.push(cur);return out})}
+$('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;err('fileError','');workbook=null;
+try{if(f.name.toLowerCase().endsWith('.csv')){loadRows(parseCsv(await f.text()));return}
+if(!window.XLSX){throw new Error('Excel reader could not load. Check internet access and try CSV format, or reload the page.')}
+const buf=await f.arrayBuffer();workbook=XLSX.read(buf,{type:'array'});const sh=$('sheet');sh.innerHTML='';workbook.SheetNames.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;sh.appendChild(o)});sh.disabled=false;loadSheet(workbook.SheetNames[0]);
+}catch(ex){err('fileError',ex.message||'Could not read this file.')}});
+function loadSheet(name){if(!workbook)return;const ws=workbook.Sheets[name];loadRows(XLSX.utils.sheet_to_json(ws,{header:1,defval:'',raw:true}))}
+$('sheet').addEventListener('change',e=>loadSheet(e.target.value));
+function buildData(){const ci=Number($('chainCol').value),oi=$('onCol').value===''?null:Number($('onCol').value),fi=Number($('offCol').value),di=$('depCol').value===''?null:Number($('depCol').value),gi=$('gpsCol').value===''?null:Number($('gpsCol').value),factor=$('unit').value==='V'?1000:1;const out=[],bad=[];
+rawRows.forEach((r,i)=>{const ch=number(r[ci]),off=number(r[fi]),on=oi===null?null:number(r[oi]),dep=di===null?null:number(r[di]);if(ch===null||off===null){bad.push(i+2);return}out.push({chain:ch,off:off*factor,on:on===null?null:on*factor,dep:dep===null?null:dep*factor,gps:gi===null?'':String(r[gi]??''),row:i+2})});
+out.sort((a,b)=>a.chain-b.chain);return {out,bad}}
+function analyse(){err('mapError','');if(!$('chainCol').value||!$('offCol').value){err('mapError','Chainage and instant-OFF columns are required.');return}
+const {out,bad}=buildData();if(!out.length){err('mapError','No valid rows found. Check the selected columns and numeric values.');return}
+const threshold=number($('threshold').value),step=number($('stepLimit').value);if(threshold===null||step===null||step<=0){err('mapError','Enter a valid project criterion and a positive potential-change flag limit.');return}
+analysed=out.map((p,i)=>{const flags=[];if(p.off>threshold)flags.push('Instant-OFF less negative than entered criterion');if(i>0&&Math.abs(p.off-out[i-1].off)>=step)flags.push('Adjacent-point potential change ≥ '+step+' mV');const ir=p.on===null?null:Math.abs(p.on-p.off);const pol=p.dep===null?null:p.dep-p.off;if($('polCriterion').value==='on'&&p.dep!==null&&pol<100)flags.push('Polarization shift below 100 mV screen');return {...p,ir,pol,flags}});
+render(bad,threshold)}
+function render(bad,threshold){$('results').classList.remove('hidden');$('count').textContent=analysed.length;$('below').textContent=analysed.filter(p=>p.off>threshold).length;$('changes').textContent=analysed.filter(p=>p.flags.some(f=>f.startsWith('Adjacent'))).length;
+const pol=analysed.filter(p=>p.pol!==null);$('pol').textContent=$('polCriterion').value==='off'?'Not assessed':pol.length?pol.filter(p=>p.pol>=100).length+'/'+pol.length+' ≥100 mV':'No data';
+$('summaryNote').textContent='Reference electrode: '+$('ref').selectedOptions[0].text+'. Criterion entered: '+fmt(threshold)+' mV. '+bad.length+' row(s) excluded because chainage or instant-OFF data was missing or non-numeric. Screening flags identify review locations only.';
+const flagged=analysed.filter(p=>p.flags.length);$('flags').innerHTML='';$('noFlags').classList.toggle('hidden',flagged.length>0);flagged.forEach(p=>{const tr=document.createElement('tr');[fmt(p.chain),fmt(p.off),p.on===null?'—':fmt(p.on),p.ir===null?'—':fmt(p.ir),p.pol===null?'—':fmt(p.pol),p.flags.join('; ')].forEach((v,i)=>{const td=document.createElement('td');td.textContent=v;if(i===5)td.className='warn';tr.appendChild(td)});$('flags').appendChild(tr)});
+$('allRows').innerHTML='';analysed.forEach(p=>{const tr=document.createElement('tr');[fmt(p.chain),fmt(p.off),p.on===null?'—':fmt(p.on),p.ir===null?'—':fmt(p.ir),p.pol===null?'—':fmt(p.pol),p.gps||'—'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td)});$('allRows').appendChild(tr)});drawChart(threshold)}
+function fmt(n){return Number(n).toLocaleString('en-US',{maximumFractionDigits:2})}
+function drawChart(threshold){const svg=$('chart'),W=1000,H=280,L=72,R=22,T=18,B=42,w=W-L-R,h=H-T-B;const vals=analysed.map(p=>p.off),min=Math.min(...vals,threshold),max=Math.max(...vals,threshold),span=Math.max(1,max-min),x=i=>L+(analysed.length===1?w/2:i/(analysed.length-1)*w),y=v=>T+(max-v)/span*h;let s='';for(let k=0;k<=4;k++){const v=min+span*k/4,yy=y(v);s+='<line x1="'+L+'" y1="'+yy+'" x2="'+(W-R)+'" y2="'+yy+'" stroke="#e4ebef"/><text x="'+(L-8)+'" y="'+(yy+4)+'" text-anchor="end" font-size="12" fill="#637586">'+fmt(v)+'</text>'}const ty=y(threshold);s+='<line x1="'+L+'" y1="'+ty+'" x2="'+(W-R)+'" y2="'+ty+'" stroke="#b42318" stroke-width="2" stroke-dasharray="7 5"/>';s+='<text x="'+(W-R-3)+'" y="'+(ty-6)+'" text-anchor="end" font-size="12" fill="#b42318">Criterion '+fmt(threshold)+' mV</text>';s+='<polyline fill="none" stroke="#176b9a" stroke-width="2.5" points="'+analysed.map((p,i)=>x(i)+','+y(p.off)).join(' ')+'"/>';analysed.forEach((p,i)=>{s+='<circle cx="'+x(i)+'" cy="'+y(p.off)+'" r="3" fill="'+(p.flags.length?'#b42318':'#176b9a')+'"><title>Chainage '+p.chain+'; instant-OFF '+p.off+' mV</title></circle>'});s+='<line x1="'+L+'" y1="'+T+'" x2="'+L+'" y2="'+(H-B)+'" stroke="#8294a1"/><line x1="'+L+'" y1="'+(H-B)+'" x2="'+(W-R)+'" y2="'+(H-B)+'" stroke="#8294a1"/><text x="'+(L+w/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="13" fill="#637586">Chainage / distance</text>';svg.innerHTML=s}
+$('analyse').addEventListener('click',analyse);$('rerun').addEventListener('click',()=>{if(rawRows.length)analyse()});$('reset').addEventListener('click',()=>{workbook=null;headers=[];rawRows=[];analysed=[];$('file').value='';$('sheet').innerHTML='<option value="">Upload a workbook first</option>';$('sheet').disabled=true;['mapping','criteria','results'].forEach(id=>$(id).classList.add('hidden'));err('fileError','');err('mapError','')});
+$('download').addEventListener('click',()=>{const rows=[['Chainage','Instant_OFF_mV','ON_mV','ON_OFF_difference_mV','Depolarized_mV','Polarization_shift_mV','GPS_or_location','Screening_flags'],...analysed.map(p=>[p.chain,p.off,p.on??'',p.ir??'',p.dep??'',p.pol??'',p.gps,p.flags.join(' | ')])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='cp-hub-cips-screening.csv';a.click();URL.revokeObjectURL(a.href)});
+$('print').addEventListener('click',()=>window.print());
+})();
+</script>
+</body></html>
